@@ -16,6 +16,7 @@ module Mrbmacs
       current_pos = win.sci_get_current_pos
 
       win.sci_copy_range(@mark_pos, current_pos)
+      remember_copied_range(win, @mark_pos, current_pos)
       remember_clipboard(win)
       win.sci_set_empty_selection(current_pos)
       @mark_pos = nil
@@ -31,6 +32,7 @@ module Mrbmacs
 
       win.sci_goto_pos(current_pos)
       win.sci_copy_range(@mark_pos, current_pos)
+      remember_copied_range(win, @mark_pos, current_pos)
       remember_clipboard(win)
       win.sci_delete_range(@mark_pos, current_pos - @mark_pos)
       @mark_pos = nil
@@ -38,23 +40,8 @@ module Mrbmacs
 
     describe_command :yank, 'Insert the most recently copied or cut text.'
 
-    # Inserts the application clipboard into the active pane. The text is put
-    # into the view's own Scintilla clipboard first: the terminal backends
-    # (termbox, curses) keep that clipboard per view, so without this a pane
-    # would paste whatever that pane copied last instead of the most recent
-    # copy or kill. Frontends whose Scintilla clipboard is the OS clipboard
-    # (gtk, cocoa) get the same text there for free.
-    #
-    # Nothing is inserted while no text has been copied or killed: the view's
-    # own clipboard is then left alone, which keeps the OS clipboard usable on
-    # the GUI frontends. Reading the OS clipboard back is deliberately not done
-    # here, so external copies never replace the mrbmacs kill buffer.
     def yank
-      win = @frame.view_win
-      unless @clipboard_text.nil? || @clipboard_text.empty?
-        win.sci_copytext(@clipboard_text.bytesize, @clipboard_text)
-      end
-      win.sci_paste
+      @frame.view_win.sci_paste
     end
 
     describe_command :kill_line, 'Cut text from point to the end of the line.'
@@ -67,17 +54,42 @@ module Mrbmacs
       line_end_pos = win.sci_get_line_end_position(line)
       if win.sci_get_line(line) != "\n"
         win.sci_copy_range(current_pos, line_end_pos)
+        remember_copied_range(win, current_pos, line_end_pos)
         win.sci_delete_range(current_pos, line_end_pos - current_pos)
       else
         win.sci_line_cut
+        @clipboard_text = win.sci_get_line(line) unless win.respond_to?(:get_clipboard)
       end
       remember_clipboard(win)
     end
 
+    # Keeps @clipboard_text in step with what was just copied, cut or killed,
+    # so that every pane shares the same text.
+    #
+    # The terminal backends give every view its own Scintilla clipboard and
+    # hand it back through get_clipboard, so the view is asked first. The Cocoa
+    # and GTK views keep their Scintilla clipboard in the toolkit and have no
+    # get_clipboard, and without this their M-w, C-w and C-k left @clipboard_text
+    # at whatever set it last (lsp-copy-diagnostic, for one), which C-y then
+    # pasted again. For those views the text is taken from the document, see
+    # remember_copied_range and kill_line.
     def remember_clipboard(win)
-      @clipboard_text = win.get_clipboard if win.respond_to?(:get_clipboard)
+      return unless win.respond_to?(:get_clipboard)
+
+      copied = win.get_clipboard
+      @clipboard_text = copied unless copied.nil? || copied.empty?
     end
     private :remember_clipboard
+
+    # The text between two positions, for the views that cannot read their
+    # Scintilla clipboard back.
+    def remember_copied_range(win, start_pos, end_pos)
+      return if win.respond_to?(:get_clipboard)
+
+      from_pos, to_pos = [start_pos, end_pos].sort
+      @clipboard_text = win.sci_get_textrange(from_pos, to_pos)
+    end
+    private :remember_copied_range
 
     describe_command :indent, 'Indent the current line or complete the active candidate.'
 

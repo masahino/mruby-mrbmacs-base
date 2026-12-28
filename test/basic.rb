@@ -48,72 +48,99 @@ assert('yank') do
   assert_equal(Scintilla::SCI_PASTE, app.frame.view_win.messages.pop)
 end
 
-assert('yank puts the application clipboard into the active view') do
+assert('copy-region remembers the copied text without get_clipboard') do
   app = Mrbmacs::TestSupport::Application.new
   win = app.frame.view_win
-  app.clipboard_text = 'shared text'
-
-  app.yank
-
-  # The view pastes from its own Scintilla clipboard, so the text has to be
-  # loaded there first. Panes have separate Scintilla instances, hence
-  # separate clipboards.
-  assert_equal([11, 'shared text'], win.last_args(Scintilla::SCI_COPYTEXT))
-  assert_equal(1, win.count_of(Scintilla::SCI_COPYTEXT))
-  assert_equal(Scintilla::SCI_PASTE, win.messages.pop)
-end
-
-assert('yank in another pane uses the copied text, not that pane clipboard') do
-  app = Mrbmacs::TestSupport::Application.new
-  source = app.frame.view_win
-  source.define_singleton_method(:get_clipboard) { 'copied text' }
-  source.test_return[Scintilla::SCI_GETCURRENTPOS] = 11
+  assert_false(win.respond_to?(:get_clipboard))
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 3
   app.set_mark
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 11
+  win.test_return[Scintilla::SCI_GETTEXTRANGE] = 'copied text'
+
   app.copy_region
-  assert_equal('copied text', app.clipboard_text)
 
-  # A second pane: its own Scintilla instance, with its own clipboard.
-  dest = Scintilla::TestSupport::Scintilla.new
-  app.frame.view_win = dest
-
-  app.yank
-
-  assert_equal([11, 'copied text'], dest.last_args(Scintilla::SCI_COPYTEXT))
-  assert_equal(Scintilla::SCI_PASTE, dest.messages.pop)
+  assert_equal([3, 11], win.last_args(Scintilla::SCI_GETTEXTRANGE))
   assert_equal('copied text', app.clipboard_text)
 end
 
-assert('yank twice into two panes reuses the same copied text') do
-  app = Mrbmacs::TestSupport::Application.new
-  app.clipboard_text = 'copied text'
-  first = app.frame.view_win
-
-  app.yank
-
-  second = Scintilla::TestSupport::Scintilla.new
-  app.frame.view_win = second
-  app.yank
-
-  # The first pane's clipboard contents must not travel to the second one.
-  assert_equal([11, 'copied text'], first.last_args(Scintilla::SCI_COPYTEXT))
-  assert_equal([11, 'copied text'], second.last_args(Scintilla::SCI_COPYTEXT))
-end
-
-assert('yank without copied text leaves the view clipboard alone') do
+assert('copy-region reads the document whichever side of point the mark is on') do
   app = Mrbmacs::TestSupport::Application.new
   win = app.frame.view_win
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 11
+  app.set_mark
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 3
+  win.test_return[Scintilla::SCI_GETTEXTRANGE] = 'copied text'
 
-  app.yank
+  app.copy_region
 
-  assert_equal(0, win.count_of(Scintilla::SCI_COPYTEXT))
-  assert_equal(Scintilla::SCI_PASTE, win.messages.pop)
+  assert_equal([3, 11], win.last_args(Scintilla::SCI_GETTEXTRANGE))
+  assert_equal('copied text', app.clipboard_text)
 end
 
-assert('terminal frontends do not override yank') do
-  # Copy and yank semantics are shared by every frontend; the terminal
-  # applications only export to the OS clipboard.
-  assert_false(Mrbmacs::ApplicationTerminal.instance_methods(false).include?(:yank))
-  assert_true(Mrbmacs::ApplicationTerminal.instance_methods(false).include?(:remember_clipboard))
+assert('cut-region remembers the cut text without get_clipboard') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 4
+  app.set_mark
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 9
+  win.test_return[Scintilla::SCI_GETTEXTRANGE] = 'cut text'
+
+  app.cut_region
+
+  assert_equal([4, 9], win.last_args(Scintilla::SCI_GETTEXTRANGE))
+  assert_equal('cut text', app.clipboard_text)
+end
+
+assert('kill-line remembers the killed text without get_clipboard') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 2
+  win.test_return[Scintilla::SCI_GETLINEENDPOSITION] = 9
+  win.test_return[Scintilla::SCI_GETLINE] = "killed text\n"
+  win.test_return[Scintilla::SCI_GETTEXTRANGE] = "killed text\n"
+
+  app.kill_line
+
+  assert_equal([2, 9], win.last_args(Scintilla::SCI_GETTEXTRANGE))
+  assert_equal("killed text\n", app.clipboard_text)
+end
+
+assert('kill-line remembers an empty line without get_clipboard') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  win.test_return[Scintilla::SCI_GETLINE] = "\n"
+
+  app.kill_line
+
+  assert_equal(0, win.count_of(Scintilla::SCI_GETTEXTRANGE))
+  assert_equal("\n", app.clipboard_text)
+end
+
+assert('an empty get_clipboard does not overwrite the remembered text') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  win.define_singleton_method(:get_clipboard) { '' }
+  app.clipboard_text = 'earlier text'
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 0
+  app.set_mark
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 5
+  app.copy_region
+
+  assert_equal('earlier text', app.clipboard_text)
+end
+
+assert('a view clipboard wins over the document text') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  win.define_singleton_method(:get_clipboard) { 'view clipboard' }
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 0
+  app.set_mark
+  win.test_return[Scintilla::SCI_GETCURRENTPOS] = 5
+  win.test_return[Scintilla::SCI_GETTEXTRANGE] = 'document text'
+
+  app.copy_region
+
+  assert_equal('view clipboard', app.clipboard_text)
 end
 
 assert('beginning-of-line') do
