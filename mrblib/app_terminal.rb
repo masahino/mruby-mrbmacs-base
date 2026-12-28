@@ -16,17 +16,7 @@ module Mrbmacs
       end
     end
 
-    def yank
-      if @clipboard_text.nil? || @clipboard_text == ''
-        `type pbpaste 2>/dev/null`
-        if $?.exitstatus == 0
-          @clipboard_text = `pbpaste`
-        end
-      end
-      unless @clipboard_text.nil? || @clipboard_text == ''
-        @frame.view_win.sci_copytext(@clipboard_text.bytesize, @clipboard_text)
-      end
-      @frame.view_win.sci_paste
-    end
+    # yank is shared with every other frontend and lives in
+    # Mrbmacs::Command; only the OS clipboard export stays terminal specific.
   end
 end

@@ -48,6 +48,74 @@ assert('yank') do
   assert_equal(Scintilla::SCI_PASTE, app.frame.view_win.messages.pop)
 end
 
+assert('yank puts the application clipboard into the active view') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+  app.clipboard_text = 'shared text'
+
+  app.yank
+
+  # The view pastes from its own Scintilla clipboard, so the text has to be
+  # loaded there first. Panes have separate Scintilla instances, hence
+  # separate clipboards.
+  assert_equal([11, 'shared text'], win.last_args(Scintilla::SCI_COPYTEXT))
+  assert_equal(1, win.count_of(Scintilla::SCI_COPYTEXT))
+  assert_equal(Scintilla::SCI_PASTE, win.messages.pop)
+end
+
+assert('yank in another pane uses the copied text, not that pane clipboard') do
+  app = Mrbmacs::TestSupport::Application.new
+  source = app.frame.view_win
+  source.define_singleton_method(:get_clipboard) { 'copied text' }
+  source.test_return[Scintilla::SCI_GETCURRENTPOS] = 11
+  app.set_mark
+  app.copy_region
+  assert_equal('copied text', app.clipboard_text)
+
+  # A second pane: its own Scintilla instance, with its own clipboard.
+  dest = Scintilla::TestSupport::Scintilla.new
+  app.frame.view_win = dest
+
+  app.yank
+
+  assert_equal([11, 'copied text'], dest.last_args(Scintilla::SCI_COPYTEXT))
+  assert_equal(Scintilla::SCI_PASTE, dest.messages.pop)
+  assert_equal('copied text', app.clipboard_text)
+end
+
+assert('yank twice into two panes reuses the same copied text') do
+  app = Mrbmacs::TestSupport::Application.new
+  app.clipboard_text = 'copied text'
+  first = app.frame.view_win
+
+  app.yank
+
+  second = Scintilla::TestSupport::Scintilla.new
+  app.frame.view_win = second
+  app.yank
+
+  # The first pane's clipboard contents must not travel to the second one.
+  assert_equal([11, 'copied text'], first.last_args(Scintilla::SCI_COPYTEXT))
+  assert_equal([11, 'copied text'], second.last_args(Scintilla::SCI_COPYTEXT))
+end
+
+assert('yank without copied text leaves the view clipboard alone') do
+  app = Mrbmacs::TestSupport::Application.new
+  win = app.frame.view_win
+
+  app.yank
+
+  assert_equal(0, win.count_of(Scintilla::SCI_COPYTEXT))
+  assert_equal(Scintilla::SCI_PASTE, win.messages.pop)
+end
+
+assert('terminal frontends do not override yank') do
+  # Copy and yank semantics are shared by every frontend; the terminal
+  # applications only export to the OS clipboard.
+  assert_false(Mrbmacs::ApplicationTerminal.instance_methods(false).include?(:yank))
+  assert_true(Mrbmacs::ApplicationTerminal.instance_methods(false).include?(:remember_clipboard))
+end
+
 assert('beginning-of-line') do
   app = Mrbmacs::TestSupport::Application.new
   app.beginning_of_line

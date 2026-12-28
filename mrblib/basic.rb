@@ -38,8 +38,23 @@ module Mrbmacs
 
     describe_command :yank, 'Insert the most recently copied or cut text.'
 
+    # Inserts the application clipboard into the active pane. The text is put
+    # into the view's own Scintilla clipboard first: the terminal backends
+    # (termbox, curses) keep that clipboard per view, so without this a pane
+    # would paste whatever that pane copied last instead of the most recent
+    # copy or kill. Frontends whose Scintilla clipboard is the OS clipboard
+    # (gtk, cocoa) get the same text there for free.
+    #
+    # Nothing is inserted while no text has been copied or killed: the view's
+    # own clipboard is then left alone, which keeps the OS clipboard usable on
+    # the GUI frontends. Reading the OS clipboard back is deliberately not done
+    # here, so external copies never replace the mrbmacs kill buffer.
     def yank
-      @frame.view_win.sci_paste
+      win = @frame.view_win
+      unless @clipboard_text.nil? || @clipboard_text.empty?
+        win.sci_copytext(@clipboard_text.bytesize, @clipboard_text)
+      end
+      win.sci_paste
     end
 
     describe_command :kill_line, 'Cut text from point to the end of the line.'
