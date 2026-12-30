@@ -305,5 +305,15 @@ module Mrbmacs
       before_save_buffers_kill_terminal(self)
       @exit_prepared = true
     end
+
+    def before_save_buffers_kill_terminal(app)
+      (@command_handler[:before_save_buffers_kill_terminal] || []).each do |hook|
+        begin
+          hook.call(app)
+        rescue StandardError => e
+          @logger.error e.to_s
+        end
+      end
+    end
   end
 end

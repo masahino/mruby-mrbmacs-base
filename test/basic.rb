@@ -128,6 +128,22 @@ assert('prepare-to-exit stops when closing a buffer is cancelled') do
   assert_false app.prepare_to_exit
 end
 
+assert('prepare-to-exit continues after a shutdown hook raises') do
+  app = Mrbmacs::TestSupport::Application.new
+  calls = []
+  app.add_command_event(:before_save_buffers_kill_terminal) do |_application|
+    calls << :first
+    raise 'shutdown hook failed'
+  end
+  app.add_command_event(:before_save_buffers_kill_terminal) do |application|
+    calls << :second if application == app
+  end
+
+  assert_true app.prepare_to_exit
+  assert_true app.prepare_to_exit
+  assert_equal [:first, :second], calls
+end
+
 assert('prepare-to-exit discards all remaining normal buffers') do
   app = Mrbmacs::TestSupport::Application.new
   app.add_new_buffer(Mrbmacs::Buffer.new('/foo/bar/foo.rb'))
