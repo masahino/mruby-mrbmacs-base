@@ -130,7 +130,11 @@ module Mrbmacs
       end
 
       def sci_get_readonly
-        false
+        @readonly == true
+      end
+
+      def sci_set_readonly(value)
+        @readonly = value != 0
       end
 
       def sci_get_current_pos

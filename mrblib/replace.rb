@@ -26,6 +26,24 @@ module Mrbmacs
       @frame.view_win.sci_end_undo_action
     end
 
+    # Replacing in a read-only buffer never changes the text, so the replace
+    # loops would find the same match forever.
+    def replace_allowed_in_buffer?
+      return true unless @frame.view_win.sci_get_readonly
+
+      @frame.echo_puts('Buffer is read-only')
+      false
+    end
+
+    # Scintilla reports a match for an empty string at every position, so the
+    # replace loops would never end.
+    def replace_search_text_valid?(search_text)
+      return true unless search_text.empty?
+
+      @frame.echo_puts('Empty search string')
+      false
+    end
+
     # Replace every remaining occurrence of search_text from start_pos to
     # the end of the buffer. Returns the number of replacements made.
     def replace_all_from(start_pos, search_text, replacement_text)

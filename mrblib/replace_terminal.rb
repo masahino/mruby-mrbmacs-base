@@ -6,11 +6,17 @@ module Mrbmacs
   # ApplicationGui's query_replace_key_press supports.
   class ApplicationTerminal < Application
     def replace_string(str = nil, newstr = nil, query = false)
-      if str.nil? || newstr.nil?
+      return unless replace_allowed_in_buffer?
+
+      prompt = str.nil? || newstr.nil?
+      if prompt
         @frame.echo_win.sci_clear_all
         str = @frame.echo_gets('Replace string: ', '')
         return if str.nil?
+      end
+      return unless replace_search_text_valid?(str)
 
+      if prompt
         newstr = @frame.echo_gets("Replace string #{str} with: ", '')
         return if newstr.nil?
       end

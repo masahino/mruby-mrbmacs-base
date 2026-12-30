@@ -99,3 +99,82 @@ assert('Mrbmacs::ApplicationTerminal uses byte length for replacement') do
 
   assert_equal 'あ'.bytesize, view.replacement_lengths.last
 end
+
+assert('Mrbmacs::ApplicationTerminal replace-string rejects an empty search string') do
+  buffer = Mrbmacs::Buffer.new('*scratch*')
+  view = Mrbmacs::TestSupport::GuiSciView.new
+  view.text = 'one two one'
+  echo_win = Mrbmacs::TestSupport::GuiSciView.new
+  frame = Mrbmacs::TestSupport::FrameTerminal.new(view, echo_win)
+  frame.echo_responses = ['', 'x']
+  app = build_terminal_application_for_test(frame, buffer)
+
+  app.replace_string
+
+  assert_equal 'one two one', view.text
+  assert_equal 'Empty search string', frame.last_message
+  # The replacement prompt must not have been shown.
+  assert_equal 'x', frame.echo_gets('')
+end
+
+assert('Mrbmacs::ApplicationTerminal query-replace rejects an empty search string') do
+  buffer = Mrbmacs::Buffer.new('*scratch*')
+  view = Mrbmacs::TestSupport::GuiSciView.new
+  view.text = 'one two one'
+  echo_win = Mrbmacs::TestSupport::GuiSciView.new
+  frame = Mrbmacs::TestSupport::FrameTerminal.new(view, echo_win)
+  frame.echo_responses = ['', 'x']
+  app = build_terminal_application_for_test(frame, buffer)
+
+  app.query_replace
+
+  assert_equal 'one two one', view.text
+  assert_equal 'Empty search string', frame.last_message
+  # The replacement prompt must not have been shown.
+  assert_equal 'x', frame.echo_gets('')
+end
+
+assert('Mrbmacs::ApplicationTerminal rejects an empty search string given as an argument') do
+  buffer = Mrbmacs::Buffer.new('*scratch*')
+  view = Mrbmacs::TestSupport::GuiSciView.new
+  view.text = 'one two one'
+  echo_win = Mrbmacs::TestSupport::GuiSciView.new
+  frame = Mrbmacs::TestSupport::FrameTerminal.new(view, echo_win)
+  app = build_terminal_application_for_test(frame, buffer)
+
+  app.replace_string('', 'x')
+
+  assert_equal 'one two one', view.text
+  assert_equal 'Empty search string', frame.last_message
+end
+
+assert('Mrbmacs::ApplicationTerminal replace-string rejects a read-only buffer') do
+  buffer = Mrbmacs::Buffer.new('*scratch*')
+  view = Mrbmacs::TestSupport::GuiSciView.new
+  view.text = 'one two one'
+  view.sci_set_readonly(1)
+  echo_win = Mrbmacs::TestSupport::GuiSciView.new
+  frame = Mrbmacs::TestSupport::FrameTerminal.new(view, echo_win)
+  app = build_terminal_application_for_test(frame, buffer)
+
+  app.replace_string('one', '1')
+
+  assert_equal 'one two one', view.text
+  assert_equal 'Buffer is read-only', frame.last_message
+end
+
+assert('Mrbmacs::ApplicationTerminal query-replace rejects a read-only buffer') do
+  buffer = Mrbmacs::Buffer.new('*scratch*')
+  view = Mrbmacs::TestSupport::GuiSciView.new
+  view.text = 'one two one'
+  view.sci_set_readonly(1)
+  echo_win = Mrbmacs::TestSupport::GuiSciView.new
+  frame = Mrbmacs::TestSupport::FrameTerminal.new(view, echo_win)
+  frame.keys = ['!']
+  app = build_terminal_application_for_test(frame, buffer)
+
+  app.query_replace('one', '1')
+
+  assert_equal 'one two one', view.text
+  assert_equal 'Buffer is read-only', frame.last_message
+end

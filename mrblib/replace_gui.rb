@@ -14,18 +14,12 @@ module Mrbmacs
     end
 
     def start_replace(query, search_text = nil, replacement_text = nil)
-      if @frame.view_win.sci_get_readonly
-        @frame.echo_puts('Buffer is read-only')
-        return
-      end
+      return unless replace_allowed_in_buffer?
 
       search_text = @frame.echo_gets('Replace string: ', '') if search_text.nil?
       return if search_text.nil?
+      return unless replace_search_text_valid?(search_text)
 
-      if search_text.empty?
-        @frame.echo_puts('Empty search string')
-        return
-      end
       if replacement_text.nil?
         replacement_text = @frame.echo_gets("Replace string #{search_text} with: ", '')
       end
